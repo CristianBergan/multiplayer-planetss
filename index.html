@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<title>Pianeti v3 – Multiplayer semplice</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+html,body{
+  margin:0;
+  padding:0;
+  background:#000;
+  color:#fff;
+  font-family:Arial;
+  overflow:hidden;
+}
+#ui{
+  position:fixed;
+  top:10px;
+  left:10px;
+  background:rgba(0,0,0,.6);
+  padding:10px;
+  border-radius:8px;
+  z-index:10;
+}
+button,input{
+  margin:4px 0;
+  width:160px;
+}
+canvas{display:block;}
+</style>
+</head>
+<body>
+
+<div id="ui">
+  <div id="info">Non connesso</div>
+  <button onclick="createRoom()">Crea stanza</button><br>
+  <input id="roomInput" placeholder="Codice stanza">
+  <button onclick="joinRoom()">Entra</button>
+</div>
+
+<canvas id="game"></canvas>
+
+<!-- PeerJS (server pubblico) -->
+<script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+resize();
+window.addEventListener("resize", resize);
+
+function resize(){
+  canvas.width = innerWidth;
+  canvas.height = innerHeight;
+}
+
+class Planet{
+  constructor(x,y){
+    this.x=x; this.y=y;
+    this.vx=(Math.random()-.5)*4;
+    this.vy=(Math.random()-.5)*4;
+    this.r=8+Math.random()*14;
+    this.color=`hsl(${Math.random()*360},100%,60%)`;
+  }
+  update(){
+    this.x+=this.vx;
+    this.y+=this.vy;
+    if(this.x<0||this.x>canvas.width) this.vx*=-1;
+    if(this.y<0||this.y>canvas.height) this.vy*=-1;
+  }
+  draw(){
+    ctx.beginPath();
+    ctx.fillStyle=this.color;
+    ctx.arc(this.x,this.y,this.r,0,Math.PI*2);
+    ctx.fill();
+  }
+}
+
+let planets = [];
+let peers = [];
+let peer;
+let roomId;
+
+function broadcast(data){
+  peers.forEach(c=>c.send(data));
+}
+
+function createRoom(){
+  roomId = Math.random().toString(36).substring(2,6).toUpperCase();
+  peer = new Peer(roomId);
+  document.getElementById("info").innerText = "Stanza: "+roomId;
+
+  peer.on("connection",conn=>{
+    peers.push(conn);
+    conn.on("data",d=>planets.push(d));
+  });
+}
+
+function joinRoom(){
+  roomId = document.getElementById("roomInput").value.toUpperCase();
+  peer = new Peer();
+  peer.on("open",()=>{
+    const conn = peer.connect(roomId);
+    peers.push(conn);
+    conn.on("data",d=>planets.push(d));
+    document.getElementById("info").innerText="Connesso a "+roomId;
+  });
+}
+
+canvas.addEventListener("click",e=>{
+  const p = new Planet(e.clientX,e.clientY);
+  planets.push(p);
+  broadcast(p);
+});
+
+function loop(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  planets.forEach(p=>{
+    Object.setPrototypeOf(p,Planet.prototype);
+    p.update();
+    p.draw();
+  });
+  requestAnimationFrame(loop);
+}
+loop();
+</script>
+</body>
+</html>
